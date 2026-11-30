@@ -6,7 +6,7 @@ const out = process.argv[2];
 const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
 const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 await ctx.route('**/*', (r) => { const u = r.request().url(); return u.startsWith(BASE) && !u.includes('vendor/supabase.js') ? r.continue() : r.abort(); });
-await ctx.addInitScript(() => { if (!localStorage.getItem('apt-app')) localStorage.setItem('apt-app', JSON.stringify({ teams: [], active: null, view: 'welcome', introSeen: true, plansSeen: true })); });
+await ctx.addInitScript(() => { if (!localStorage.getItem('apt-app')) localStorage.setItem('apt-app', JSON.stringify({ teams: [], active: null, view: 'welcome', introSeen: true, plansSeen: true, suggest: true })); });
 await ctx.addInitScript(() => { window.__w = []; window.Capacitor = { isNativePlatform: () => true, Plugins: { WatchLink: { addListener: (n, cb) => { window.__wcb = cb; }, push: async (o) => { window.__w.push(o.state); return { sent: true }; } } } }; });
 const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
 const wait = (ms) => p.waitForTimeout(ms), pitch = async () => (await p.textContent('#pitchNow')).replace(/\s+/g, ' ').trim(), watch = async () => JSON.parse((await p.evaluate(() => window.__w)).pop());

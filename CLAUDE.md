@@ -247,6 +247,15 @@ The plugin classes in `plugins/reel-cutter/ios/Sources/ReelCutterPlugin/`:
   anyone. Not while a change waits for Subs done (`teamOk`). A **Pitch / List** switch (`#subView`, `SUBV`, `apt-subview`
   per phone) brings back the old names with Change team; games among the squad and more than 11 on (`PITCH_DOTS`) keep
   the list. Followers see the pitch and bubbles with nothing to tap. Test: `pitchsubs.test.mjs` (`nowswap` uses List).
+- **Players make the subs, the default** (Ethan, 30 November 2026: "get rid of the suggested subs, just have this and
+  players will do it. All you need to do is do a small prompt every 5"): **Suggest the subs** on the new game screen
+  (`#suggestSubs`, `A.suggest`, per phone, off to start; the tests' phones start with it on) brings back the planner. Off,
+  Next: kick-off skips the minutes screen and the game has `m.own`: every stretch is the starting line-up, `rebalance` does
+  nothing, a change made on the pitch (`teamNow`/`swapNow`) lasts to the end of the game, and the notice has no plan talk.
+  Every `m.sub` minutes of a half there's a nudge for a minute (`ownNudge`, `NUDGE_MS`, Got it `#nudgeOk`, `nudgeOff`): a tap
+  (`buzz`), the card says "Time for subs?" (`.soon`), the clock counts to it (`ownNext`, "Until the next subs") and the
+  lock screen has it (`upcomingAlerts`). No rota or Edit upcoming subs. The watch gets no planned changes, so it doesn't
+  buzz for subs; it has no nudge of its own yet. Test: `ownsubs.test.mjs`.
 - **The sin bin** (Ethan, 10 November 2026: "a button for someone getting sin binned on our team. It's a 5 min sin bin where
   we only have 3 players"): Sin bin under Right now, beside Player injured or leaving (`#binBtn`, sheet `#binPick`, `binApply`) or on the watch (below the buttons
   page's grid, `SinBinList`, press `bin` with `p`) picks an outfield player on the pitch. `sinBin` takes them out of `on`

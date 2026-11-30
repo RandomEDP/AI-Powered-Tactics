@@ -6,7 +6,7 @@ const BASE = 'http://localhost:8766/'; // serve the repo root on this port first
 const out = process.argv[2];
 const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
 const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-await ctx.addInitScript(() => { if (!localStorage.getItem('apt-app')) localStorage.setItem('apt-app', JSON.stringify({ teams: [], active: null, view: 'welcome', introSeen: true, plansSeen: true })); });
+await ctx.addInitScript(() => { if (!localStorage.getItem('apt-app')) localStorage.setItem('apt-app', JSON.stringify({ teams: [], active: null, view: 'welcome', introSeen: true, plansSeen: true, suggest: true })); });
 await ctx.route('**/*', (r) => { const u = r.request().url(); if (u.includes('vendor/supabase.js')) return r.fulfill({ contentType: 'application/javascript', body: MOCK });
   if (u.includes('api.postcodes.io')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(u.includes('RM70JU') ? { result: { latitude: 51.5712, longitude: 0.1731 } } : u.includes('RM81AA') ? { result: { latitude: 51.556, longitude: 0.13 } } : { error: 'Invalid postcode' }), status: u.includes('RM') ? 200 : 404 });
   return u.startsWith(BASE) ? r.continue() : r.abort(); });

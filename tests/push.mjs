@@ -6,7 +6,7 @@ const BASE = 'http://localhost:8766/'; // serve the repo root on this port first
 const out = process.argv[2];
 const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
 const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-await ctx.addInitScript(() => { if (!localStorage.getItem('apt-app')) localStorage.setItem('apt-app', JSON.stringify({ teams: [], active: null, view: 'welcome', introSeen: true, plansSeen: true })); });
+await ctx.addInitScript(() => { if (!localStorage.getItem('apt-app')) localStorage.setItem('apt-app', JSON.stringify({ teams: [], active: null, view: 'welcome', introSeen: true, plansSeen: true, suggest: true })); });
 await ctx.addInitScript(() => { window.__p = []; let perm = sessionStorage.getItem('__perm') || 'prompt'; const L = {}; window.__setPerm = (v) => { perm = v; sessionStorage.setItem('__perm', v); };
   window.Capacitor = { isNativePlatform: () => true, Plugins: { PushNotifications: { addListener: (n, cb) => { L[n] = cb; }, checkPermissions: async () => ({ receive: perm }),
     requestPermissions: async () => { window.__p.push('ios asked'); perm = 'granted'; return { receive: perm }; }, register: async () => { window.__p.push('register'); L.registration({ value: 'a'.repeat(64) }); } } } }; });
