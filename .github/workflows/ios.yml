@@ -68,20 +68,6 @@ jobs:
           done
           exit $bad
 
-      - name: TEMP look for ONNX Runtime
-        if: ${{ matrix.shard == 1 && always() }}
-        continue-on-error: true
-        shell: bash {0}
-        run: |
-          for r in microsoft/onnxruntime onnx/onnxruntime onnxruntime/onnxruntime microsoft/onnxruntime-swift-package-manager onnx/onnxruntime-swift-package-manager rarimo/onnxruntime-swift-package-manager; do
-            echo "== $r: $(GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/$r.git 2>&1 | grep -E 'refs/tags/v?1\.(19|2[0-9])' | tail -3 | tr '\n' ' ' || true)"
-          done
-          curl -sS -o /dev/null -w 'cdn https %{http_code}\n' https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.19.0.zip
-          curl -sSv https://download.onnxruntime.ai/ 2>&1 | grep -iE 'subject|expire|issuer|HTTP/|SSL' | head -8
-          curl -sSk -o /tmp/c.zip -w 'cdn insecure %{http_code}\n' https://download.onnxruntime.ai/pod-archive-onnxruntime-c-1.19.0.zip
-          for v in 1.19.0 1.20.0 1.22.0 1.23.0; do curl -sS -o /dev/null -w "cocoapods-trunk onnxruntime-c $v %{http_code}\n" https://cdn.cocoapods.org/Specs/a/e/3/onnxruntime-c/$v/onnxruntime-c.podspec.json; done
-          git clone -q --depth 1 https://github.com/rarimo/onnxruntime-swift-package-manager.git /tmp/rr 2>&1 | tail -1 && cat /tmp/rr/Package.swift | head -80 && ls /tmp/rr
-          for u in watchwrist hoangbkit jaeho0718; do echo "== $u"; GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 https://github.com/$u/onnxruntime-swift-package-manager.git /tmp/$u && grep -nE 'url:|checksum|path:' /tmp/$u/Package.swift; done
       # The suites that check as they go decide whether a build goes ahead. The older walk-throughs run in real time and
       # can print something a second out, so here they are reported as warnings rather than stopping a build.
       - name: Run every test
