@@ -236,6 +236,17 @@ The plugin classes in `plugins/reel-cutter/ios/Sources/ReelCutterPlugin/`:
   player's minutes played so far (`playedMins`: a change waiting for Subs done leaves the old line-up on) and by full
   time. Everyone sees the table; only the gaffer's phone has Change team. The watch gets the new line-up and changes
   through the usual push; it has no swap of its own. Test: `nowswap.test.mjs`.
+- **Subs on a pitch, the default** (Ethan, 30 November 2026: "show a similar field to the one that shows who's playing
+  when voting, with a bench at the bottom ... click who's coming off/on and tap with the opposite", with a bubble of minutes
+  played on each player): under Right now, `#pitchLive` (`renderPitchLive`, also from `renderClock` so it ticks) draws the
+  line-up on a pitch like the poll's (`pvSpots`: by position, we attack up, keeper at the bottom) with the bench as a band
+  along the bottom. Each player has a bubble top right (`.mb`, `minsTone`: whole minutes from `playedMins`, green 5 or
+  under, yellow 6 to 10, red over 10; Ethan only said red for 15 or over, so 11 to 14 being red is our reading). The gaffer
+  (or the runner) taps one (`pvSel`), then someone on the other side of the line; `pvPair` makes the line-up and
+  `teamApply(k)` makes it exactly as Change team does (from now, plan reworked, notice with Undo). The keeper swaps with
+  anyone. Not while a change waits for Subs done (`teamOk`). A **Pitch / List** switch (`#subView`, `SUBV`, `apt-subview`
+  per phone) brings back the old names with Change team; games among the squad and more than 11 on (`PITCH_DOTS`) keep
+  the list. Followers see the pitch and bubbles with nothing to tap. Test: `pitchsubs.test.mjs` (`nowswap` uses List).
 - **The sin bin** (Ethan, 10 November 2026: "a button for someone getting sin binned on our team. It's a 5 min sin bin where
   we only have 3 players"): Sin bin under Right now, beside Player injured or leaving (`#binBtn`, sheet `#binPick`, `binApply`) or on the watch (below the buttons
   page's grid, `SinBinList`, press `bin` with `p`) picks an outfield player on the pitch. `sinBin` takes them out of `on`
