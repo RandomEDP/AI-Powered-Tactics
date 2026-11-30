@@ -1588,6 +1588,7 @@ html.wide #v-home > .hero { column-span: all; }
   <p class="msg" id="tourLine" hidden></p>
   <label class="check tgl" for="friendly" id="friendlyWrap"><input id="friendly" type="checkbox" role="switch"><span>Friendly <small>Kept out of the league record and stats</small></span></label>
   <div class="card fmtcard" id="gFmt"></div>
+  <label class="check tgl" for="suggestSubs" id="suggestWrap"><input id="suggestSubs" type="checkbox" role="switch"><span>Suggest the subs <small>Off: you make the changes on the pitch, with a nudge every few minutes</small></span></label>
   <section>
     <h2>Line-up</h2>
     <p class="note" id="lineNote"></p>
@@ -2643,6 +2644,21 @@ html.wide #v-home > .hero { column-span: all; }
     var left = m.segs[t].from * 60000 - elapsed(m), bb = binBack(m, t); // (someone back from the sin bin: as soon as their five minutes are up)
     return left > 0 && left <= (bb ? Math.max(SOON_MS, m.segs[t].from * 60000 - bb.em) : SOON_MS) ? t : -1;
   }
+  // ---- players make the subs (Ethan, 30 November 2026: "get rid of the suggested subs, just have this and players will do
+  // it. All you need to do is do a small prompt every 5"). m.own: nothing is planned; the line-up holds until it's changed on
+  // the pitch, and every m.sub minutes of a half there's a nudge (a tap and "Time for subs?") for a minute, or until Got it.
+  var NUDGE_MS = 60000, nudgeOff = '';
+  function ownNudge(m) { // the nudge showing now ('gid|half|n'), or ''
+    if (!m || !m.own || (m.phase !== 'h1' && m.phase !== 'h2') || !hasBench(m)) return '';
+    var e = elapsed(m), step = m.sub * 60000, k = Math.floor(e / step);
+    if (k < 1 || k * m.sub >= m.half || e - k * step >= NUDGE_MS) return '';
+    var key = (m.gid || '') + '|' + m.phase + '|' + k; return key === nudgeOff ? '' : key;
+  }
+  function ownNext(m) { // the minute of this half the next nudge comes at, or -1
+    if (!m || !m.own || m.phase === 'ft' || !hasBench(m)) return -1;
+    var e = m.phase === 'h1' || m.phase === 'h2' ? elapsed(m) : 0, k = Math.floor(e / (m.sub * 60000)) + 1;
+    return k * m.sub < m.half ? k * m.sub : -1;
+  }
   function onPitch(m, i) { var s = m.segs[i]; return (s.gk != null ? [s.gk] : []).concat(s.on); }
   function swapAt(m, to) { // who changes when segment `to` starts
     var a = m.segs[to - 1], b = m.segs[to];
@@ -2772,6 +2788,7 @@ html.wide #v-home > .hero { column-span: all; }
   // A stretch is only swapped when it's owed: a change of a couple of minutes isn't paid back with a whole stretch.
   function rebalance(m, from, target, keep) { // (keep: the swap just made, never undone in the stretch straight after)
     var moved = [];
+    if (m.own) return moved; // (players make the subs: nothing is planned for them)
     for (var n = 0; n < 60; n++) {
       var gm = gameMins(m), best = null;
       for (var u = from; u < m.segs.length; u++) {
@@ -2800,7 +2817,7 @@ html.wide #v-home > .hero { column-span: all; }
     var s0 = m.segs[curSeg(m)]; if (s0.on.indexOf(X) < 0 || s0.bench.indexOf(Y) < 0) return null;
     var target = gameMins(m), j = nowAt(m), s = m.segs[j], u = j;
     if (s.on.indexOf(X) < 0 || s.bench.indexOf(Y) < 0) return null;
-    for (; u < m.segs.length && m.segs[u].h === s.h; u++) {
+    for (; u < m.segs.length && (m.own || m.segs[u].h === s.h); u++) {
       var q = m.segs[u]; if (q.on.indexOf(X) < 0 || q.bench.indexOf(Y) < 0) break;
       q.on[q.on.indexOf(X)] = Y; q.bench[q.bench.indexOf(Y)] = X;
     }
@@ -2845,7 +2862,7 @@ html.wide #v-home > .hero { column-span: all; }
     if (offs.length !== ons.length || ons.some(function (id) { return s.bench.indexOf(id) < 0; })) return null; // (can't happen: checked above)
     offs.forEach(function (X, i) {
       var Y = ons[i], u = j;
-      for (; u < m.segs.length && m.segs[u].h === s.h; u++) {
+      for (; u < m.segs.length && (m.own || m.segs[u].h === s.h); u++) {
         var q = m.segs[u]; if (q.on.indexOf(X) < 0 || q.bench.indexOf(Y) < 0) break;
         q.on[q.on.indexOf(X)] = Y; q.bench[q.bench.indexOf(Y)] = X;
       }
@@ -7532,6 +7549,7 @@ html.wide #v-home > .hero { column-span: all; }
     $('houseBox').innerHTML = '';
     FM.g = D.fmt; fmtShow('g');
     $('tourLine').hidden = !D.tour; $('tourLine').textContent = D.tour ? 'Tournament: ' + D.tour.name : ''; $('friendlyWrap').hidden = !!D.tour;
+    $('suggestSubs').checked = !!A.suggest; putT($('startGame'), A.suggest ? 'Next: minutes' : 'Next: kick-off');
     $('lineNote').textContent = 'Up to ' + MAXP() + ' can play. Set who starts, who starts on the bench and who’s out. Tap GK for the keeper, who stays on all game.';
     var html = '', T = totals(true);
     S.players.forEach(function (p) {
@@ -8066,8 +8084,11 @@ html.wide #v-home > .hero { column-span: all; }
       try { $('opp').scrollIntoView({ block: 'center' }); $('opp').focus(); } catch (e) {}
       return;
     }
-    setFair(); go('mins');
+    setFair();
+    if (!A.suggest) { $('kick').click(); return; } // (players make the subs: no plan to look over, straight to kick-off)
+    go('mins');
   });
+  $('suggestSubs').addEventListener('change', function (e) { A.suggest = e.target.checked; saveApp(); renderSetup(); }); // (per phone: Off, players make the subs)
   $('backSetup').addEventListener('click', function () { go('setup', true); });
   $('minsAuto').addEventListener('click', function () { setFair(); renderMins(); });
   $('tactic').addEventListener('input', function (e) { S.tactic = +e.target.value; setFair(); renderMins(); });
@@ -8078,11 +8099,13 @@ html.wide #v-home > .hero { column-span: all; }
   });
   $('kick').addEventListener('click', function () {
     var pl = plan(), sched = buildSched(pl.ids, pl.benchIds, D.sits, pl.k, pl.B); if (!sched) return;
-    var F = fmtFix(D.fmt);
+    var F = fmtFix(D.fmt), own = !A.suggest;
+    if (own) sched = sched.map(function () { return (sched[0] || []).slice(); }); // (players make the subs: the starting line-up holds until they change it)
     if (!canStart()) return; runBegin();
     S.match = { opp: $('opp').value.trim() || 'Opponents', friendly: !D.tour && $('friendly').checked, order: pl.ids, keeper: D.keeper, segs: mkSegs(sched, pl.ids, D.keeper, F.half, F.sub, F.periods),
                 squad: pl.ids.concat(D.keeper != null ? [D.keeper] : []), gone: [],
                 half: F.half, sub: F.sub, pitch: F.side, periods: F.periods, events: [], phase: 'pre', running: false, base: 0, t0: 0, gid: uuid() };
+    if (own) S.match.own = true;
     if (me) S.match.by = me.id; // who started it: a player's phone may only save a game it started
     if (D.fx) S.match.fx = D.fx;
     if (D.tour) { S.match.tour = D.tour.id; S.match.tourName = D.tour.name; }
@@ -8093,7 +8116,7 @@ html.wide #v-home > .hero { column-span: all; }
   });
 
   // ---- game
-  var lastBlock = -1, pick = null, outPick = null, lastDue = -1, subAsk = false, lastSoon = -1, lastBinUp = 0;
+  var lastBlock = -1, pick = null, outPick = null, lastDue = -1, subAsk = false, lastSoon = -1, lastBinUp = 0, lastNudge = '';
   // The clock ticks four times a second: only what has really changed is written, as rewriting the screen that often
   // makes scrolling judder on an iPhone (Ethan's brother found it). The same for the live view's score each second.
   function putT(el, t) { if (el && el.textContent !== t) el.textContent = t; }
@@ -8102,6 +8125,7 @@ html.wide #v-home > .hero { column-span: all; }
     var m = S.match; if (!m || S.view !== 'game') return; // (renderGame draws it on the way in)
     var i = curSeg(m), s = m.segs[i], e = elapsed(m), live = m.phase === 'h1' || m.phase === 'h2';
     var t = nextChange(m, i), sameHalf = t >= 0 && m.segs[t].h === s.h, target = (sameHalf ? m.segs[t].from : m.half) * 60000;
+    var nx = ownNext(m); if (m.own && nx >= 0) { sameHalf = true; target = nx * 60000; } // (players make the subs: counts to the next nudge)
     var one = m.periods === 1;
     putT($('phase'), { pre: 'Before kick-off', h1: one ? 'In play' : 'First half', ht: 'Half time', h2: 'Second half', ft: 'Full time' }[m.phase]);
     putT($('played'), live ? fmt2(e) + ' played' : '');
@@ -8110,7 +8134,7 @@ html.wide #v-home > .hero { column-span: all; }
       var first = !one && (m.phase === 'pre' || m.phase === 'h1'), added = live && !sameHalf && e >= halfMs(m);
       putT($('count'), added ? '+' + fmt2(e - halfMs(m)) : fmt(target - (live ? e : 0)));
       putT($('countLabel'), subDue(m) >= 0 ? 'Change due: make the subs' : added ? 'Added time, until the ' + (first ? 'half-time' : 'final') + ' whistle'
-        : sameHalf ? (live ? 'Until the next change' : 'Until the first change') : (first ? 'Until half time' : 'Until full time'));
+        : sameHalf ? (m.own ? 'Until the next subs' : live ? 'Until the next change' : 'Until the first change') : (first ? 'Until half time' : 'Until full time'));
     }
     putT($('go'), m.phase === 'pre' ? 'Kick off' : m.phase === 'ht' ? 'Start 2nd half' : m.phase === 'ft' ? 'Full time' : m.running ? 'Pause' : 'Resume');
     if ($('go').disabled !== (m.phase === 'ft')) $('go').disabled = m.phase === 'ft';
@@ -8149,7 +8173,16 @@ html.wide #v-home > .hero { column-span: all; }
     var title, body, t, sw;
     if (m.phase === 'ht') { t = cb; sw = swapAt(m, t); if (!sw.off.length && !sw.on.length) t = -1; }
     else { t = m.phase === 'ft' ? -1 : nextChange(m, cb); if (t >= 0) sw = swapAt(m, t); }
+    var nudge = ownNudge(m);
     if (!hasChanges(m)) { title = 'No changes'; body = '<p class="note">Nobody is on the bench, so there are no subs to make.</p>'; }
+    else if (m.own && t < 0) { // players make the subs: the card is the nudge
+      var nx = ownNext(m), boss = role === 'owner';
+      title = nudge ? 'Time for subs?' : m.phase === 'ht' ? 'Half time' : nx >= 0 ? (m.phase === 'pre' ? 'First subs at ' : 'Next subs at ') + nx + ':00' : 'Subs';
+      body = '<p class="note">' + (nudge ? (boss ? 'Tap who’s coming off, then who’s coming on.' : 'The gaffer makes the changes.')
+        : m.phase === 'ht' ? (boss ? 'Make any changes for the second half on the pitch below.' : 'Any changes for the second half show below.')
+        : boss ? 'You make the subs: tap a player, then the one swapping with them. A nudge comes every ' + m.sub + ' minutes.' : 'The gaffer makes the subs. A nudge comes every ' + m.sub + ' minutes.') + '</p>' +
+        (nudge && boss ? '<div class="actions"><button class="plain" type="button" id="nudgeOk">Got it</button></div>' : '');
+    }
     else if (t < 0) { title = m.phase === 'ht' ? 'No change at half time' : 'No more changes'; body = '<p class="note">' + (m.phase === 'ht' ? 'The same line-up starts the second half.' : 'This line-up finishes the game.') + '</p>'; }
     else {
       var dueNow = subDue(m) === t, soonNow = !dueNow && subSoon(m) === t;
@@ -8166,7 +8199,8 @@ html.wide #v-home > .hero { column-span: all; }
                : soonNow && role === 'owner' ? '<div class="actions"><button class="plain primary" type="button" id="subsDoneBtn">Subs done</button></div><p class="note">' + (bbk && binLeft(m, bbk) <= 0 ? 'The five minutes are up. Tap this once they’re back on.' : 'Called a bit early? Tap this once they’ve swapped and the change happens now.') + '</p>' : '');
     }
     $('swapTitle').textContent = title; $('swapBody').innerHTML = body;
-    $('swapCard').classList.toggle('soon', t >= 0 && hasChanges(m) && subSoon(m) === t);
+    $('swapCard').classList.toggle('soon', (t >= 0 && hasChanges(m) && subSoon(m) === t) || !!nudge);
+    if (m.own) { $('rotaSec').hidden = true; $('edBtn').parentNode.hidden = true; } // (nothing planned to show or edit)
     renderBench(m);
 
     html = '';
@@ -8180,7 +8214,7 @@ html.wide #v-home > .hero { column-span: all; }
     $('noticeUndo').hidden = !undoOk(m);
     renderOut(); renderEdit(); renderQuick(); renderNowPick(); renderScore(); renderClock(); renderSubPop(); syncAlerts(); renderLiveRow();
   }
-  $('swapBody').addEventListener('click', function (e) { if (e.target.id === 'subsDoneBtn') subsDone(); });
+  $('swapBody').addEventListener('click', function (e) { if (e.target.id === 'subsDoneBtn') subsDone(); if (e.target.id === 'nudgeOk') { nudgeOff = ownNudge(S.match); lastNudge = ''; renderGame(); } });
   // Before kick-off, a sheet says who starts on the bench (until Got it or kick-off; once a game)
   function renderBench(m) {
     var b = m && m.segs[0] ? m.segs[0].bench : [], show = !!m && role === 'owner' && m.phase === 'pre' && !m.benchSeen && !m.solo && b.length > 0 && S.view === 'game';
@@ -8364,7 +8398,7 @@ html.wide #v-home > .hero { column-span: all; }
     var r = teamNow(m, k.gk, k.on.slice());
     np = null;
     if (!r) { renderGame(); return; }
-    m.notice = teamSaid(m, r) + ' ' + planMsg(m, r);
+    m.notice = teamSaid(m, r) + (m.own ? '' : ' ' + planMsg(m, r)); // (players make the subs: no plan to talk about)
     undo.after = JSON.stringify(m.segs); swapUndo = undo;
     lastBlock = curSeg(m); lastDue = subDue(m); lastSoon = subSoon(m);
     save(); renderGame();
@@ -9237,6 +9271,9 @@ html.wide #v-home > .hero { column-span: all; }
       var at = now + m.segs[t].from * 60000 - e;
       if (at - now > 2000) out.push({ at: at, title: 'Change at ' + m.segs[t].from + ':00', body: 'Off: ' + names(sw.off) + '. On: ' + names(sw.on) + '.' });
     }
+    if (m.own && hasBench(m)) for (var k = 1; k * m.sub < m.half; k++) { // players make the subs: the nudges, on a locked phone too
+      var at2 = now + k * m.sub * 60000 - e; if (at2 - now > 2000) out.push({ at: at2, title: 'Time for subs?', body: k * m.sub + ':00. Make any changes on the pitch in Gaffer.' });
+    }
     var end = now + halfMs(m) - e;
     if (end - now > 2000) out.push({ at: end, title: m.phase === 'h1' && m.periods !== 1 ? 'Half time' : 'Full time', body: 'Time is up. Tap ' + (m.phase === 'h1' && m.periods !== 1 ? 'Half time' : 'Full time') + ' on the whistle.' });
     return out;
@@ -9302,6 +9339,12 @@ html.wide #v-home > .hero { column-span: all; }
       var more = binUp > lastBinUp; lastBinUp = binUp;
       if (more && role === 'owner' && Haptics) { try { Haptics.impact({ style: 'MEDIUM' }).catch(function () {}); } catch (e) {} }
       renderGame(); watchPush(); return;
+    }
+    var ng = ownNudge(m);
+    if (ng !== lastNudge) { // players make the subs: every few minutes a nudge (a tap, and the card says so)
+      var fresh = ng && !hush && Date.now() >= hushUntil && elapsed(m) % (m.sub * 60000) < 10000; lastNudge = ng; // (not for one long past, on waking)
+      if (fresh && role === 'owner') buzz(false);
+      renderGame(); return;
     }
     if (soon !== lastSoon) { // 30 seconds before a change: show it (a light tap, not the full alarm), so it can be made early
       lastSoon = soon; if (soon >= 0 && role === 'owner' && Haptics) { try { Haptics.impact({ style: 'LIGHT' }).catch(function () {}); } catch (e) {} }

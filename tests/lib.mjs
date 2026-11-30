@@ -54,7 +54,7 @@ export async function world() {
       if (u.includes('vendor/supabase.js')) return db ? r.fulfill({ contentType: 'application/javascript', body: MOCK }) : r.abort();
       return u.startsWith(base) ? r.continue() : r.abort();
     });
-    await ctx.addInitScript(() => { if (!localStorage.getItem('apt-app')) localStorage.setItem('apt-app', JSON.stringify({ teams: [], active: null, view: 'welcome', introSeen: true, plansSeen: true })); });
+    await ctx.addInitScript(() => { if (!localStorage.getItem('apt-app')) localStorage.setItem('apt-app', JSON.stringify({ teams: [], active: null, view: 'welcome', introSeen: true, plansSeen: true, suggest: true })); });
     if (config) await ctx.addInitScript((cf) => { let c; Object.defineProperty(window, 'APT_CONFIG', { configurable: true, get: () => c, set: (v) => { c = Object.assign({}, v, cf); } }); }, config); // (config.js values for this phone, e.g. linkUrl)
     if (native) await ctx.addInitScript(() => {
       const T = window.__t = { watch: [], haptics: [], notes: [], pending: [], watchCb: null };
