@@ -8423,8 +8423,8 @@ html.wide #v-home > .hero { column-span: all; }
     var m = S.match, el = $('pitchLive'), sv = $('subView'); if (!m) return;
     var can = pvShown(m), on = can && SUBV === 'pitch';
     if (sv.hidden !== !can) sv.hidden = !can;
-    [].forEach.call(sv.querySelectorAll('button'), function (b) { var is = b.getAttribute('data-sv') === SUBV; b.classList.toggle('is', is); b.setAttribute('aria-pressed', is); });
-    $('nowSec').classList.toggle('pv', on);
+    [].forEach.call(sv.querySelectorAll('button'), function (b) { var is = b.getAttribute('data-sv') === SUBV; if (b.classList.contains('is') !== is) b.classList.toggle('is', is); if (b.getAttribute('aria-pressed') !== String(is)) b.setAttribute('aria-pressed', is); }); // (only what's different: this runs every second)
+    if ($('nowSec').classList.contains('pv') !== on) $('nowSec').classList.toggle('pv', on);
     if (!on) { pvSel = null; putH(el, ''); return; }
     var cb = curSeg(m), s = m.segs[cb], pm = playedMins(m), edit = teamOk(m), own = role === 'owner';
     if (pvSel != null && (!edit || teamPeople(m).indexOf(pvSel) < 0)) pvSel = null;
