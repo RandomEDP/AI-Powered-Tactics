@@ -4,7 +4,6 @@ import CoreGraphics
 import CoreImage
 import Foundation
 import UIKit
-import OnnxRuntimeBindings
 import Vision
 
 /// Experimental: follows named players through a match recording, on the phone.
@@ -16,8 +15,9 @@ import Vision
 ///   cancel()
 /// While working it emits "progress" events: { stage: "look" | "sort", p }.
 ///
-/// How it works: a people detector (YOLOX-S, Apache 2.0, bundled as Resources/yolox_s.onnx and run with ONNX Runtime)
-/// looks at about eight frames a second, as two overlapping square halves so distant players get more pixels.
+/// How it works: Apple's own people detector (Vision, built into iOS; it was YOLOX-S on Microsoft's ONNX Runtime until
+/// Microsoft took that iPhone package down in November 2026) looks at about eight frames a second, as two overlapping
+/// square halves so distant players get more pixels.
 /// Apple's Vision then reads shirt numbers from an enlarged crop of each of our players' backs.
 /// People in the team's colour are placed on the pitch using their own height as the ruler, followed from frame to
 /// frame, and the track is cut wherever two of them come close (which is where trackers swap people). Each clean piece
@@ -35,12 +35,7 @@ public class MatchVisionPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private let queue = DispatchQueue(label: "matchvision.work", qos: .userInitiated)
     private var cancelled = false
-    private var env: ORTEnv?
-    private var session: ORTSession?
-    private var inputName = "images"
-    private var outputName = "output"
     private let imageContext = CIContext(options: nil)
-    private var grid: [(Float, Float, Float)] = []   // for each of the detector's 8400 guesses: column, row, and cell size
     private var last: Watched?                       // the most recent video looked at, kept so players can be named afterwards
 
     /// Everything worked out from watching a video, before deciding who is who.
@@ -61,30 +56,6 @@ public class MatchVisionPlugin: CAPPlugin, CAPBridgedPlugin {
         var onPitch: Int             // how many of ours are usually in view at once
         var told: [Int: Int] = [:]   // piece -> shirt number, as told by the person using it (-1 = not one of ours)
         var exact = true             // the players given are exactly the ones on the pitch (false: the whole squad was given)
-    }
-
-    /// Loads the detector the first time it is needed.
-    private func detector() throws -> ORTSession {
-        if let session = session { return session }
-        guard let url = Bundle.module.url(forResource: "yolox_s", withExtension: "onnx") else { throw Fail(message: "The player detector is missing from this build.") }
-        let env = try ORTEnv(loggingLevel: ORTLoggingLevel.warning)
-        let options = try ORTSessionOptions()
-        try options.setIntraOpNumThreads(4)
-        // the phone's neural chip where it can be used; otherwise the ordinary processor
-        let chip = ORTCoreMLExecutionProviderOptions()
-        try? options.appendCoreMLExecutionProvider(with: chip)
-        let made = try ORTSession(env: env, modelPath: url.path, sessionOptions: options)
-        if let name = try made.inputNames().first { inputName = name }
-        if let name = try made.outputNames().first { outputName = name }
-        var cells: [(Float, Float, Float)] = []
-        for stride in [8, 16, 32] {
-            let n = 640 / stride
-            for row in 0..<n { for column in 0..<n { cells.append((Float(column), Float(row), Float(stride))) } }
-        }
-        grid = cells
-        self.env = env
-        session = made
-        return made
     }
 
     private struct Fail: LocalizedError {
@@ -187,7 +158,6 @@ public class MatchVisionPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func run(path: String, numbers: [Int], pidFor: [Int: Int], kit: (Double, Double, Double), pitchLength: Double, pitchWidth: Double,
                      rate: Double, from: Double, to: Double?) throws -> Watched {
-        let model = try detector()
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
         guard let track = asset.tracks(withMediaType: .video).first else { throw Fail(message: "That file has no video in it.") }
         let transform = track.preferredTransform
@@ -231,7 +201,7 @@ public class MatchVisionPlugin: CAPPlugin, CAPBridgedPlugin {
             autoreleasepool {
                 W = Double(CVPixelBufferGetWidth(buffer))
                 H = Double(CVPixelBufferGetHeight(buffer))
-                let found = self.look(buffer, model: model, frame: frame, kit: kit, numbers: numbers, flipped: flipped, readNumbers: true)
+                let found = self.look(buffer, frame: frame, kit: kit, numbers: numbers, flipped: flipped, readNumbers: true)
                 dets.append(contentsOf: found)
             }
             times.append(time)
@@ -573,20 +543,18 @@ public class MatchVisionPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // MARK: - One frame
 
-    private func look(_ buffer: CVPixelBuffer, model: ORTSession, frame: Int, kit: (Double, Double, Double), numbers: [Int], flipped: Bool, readNumbers: Bool) -> [Det] {
+    private func look(_ buffer: CVPixelBuffer, frame: Int, kit: (Double, Double, Double), numbers: [Int], flipped: Bool, readNumbers: Bool) -> [Det] {
         let width = CVPixelBufferGetWidth(buffer)
         let height = CVPixelBufferGetHeight(buffer)
         let H = Double(height)
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddress(buffer), width >= height else { return [] }
-        let pixels = base.assumingMemoryBound(to: UInt8.self)
-        let stride = CVPixelBufferGetBytesPerRow(buffer)
+        guard width >= height else { return [] }
 
         // people, from the left square and the right square of the picture
         var boxes: [(Double, Double, Double, Double, Double)] = []
         for x0 in Set([0, width - height]) {
-            boxes.append(contentsOf: people(pixels, stride: stride, width: width, height: height, x0: x0, flipped: flipped, model: model))
+            boxes.append(contentsOf: people(buffer, width: width, height: height, x0: x0, flipped: flipped))
         }
         boxes.sort { $0.4 > $1.4 }
         var kept: [(Double, Double, Double, Double, Double)] = []
@@ -645,49 +613,22 @@ public class MatchVisionPlugin: CAPPlugin, CAPBridgedPlugin {
         return out
     }
 
-    /// Runs the detector on one square of the picture and returns people as (x1, y1, x2, y2, score) in picture pixels.
-    private func people(_ pixels: UnsafeMutablePointer<UInt8>, stride: Int, width: Int, height: Int, x0: Int, flipped: Bool, model: ORTSession) -> [(Double, Double, Double, Double, Double)] {
-        let size = 640
-        let side = height
-        var input = [Float](repeating: 0, count: 3 * size * size)
-        let ratio = Double(side) / Double(size)
-        input.withUnsafeMutableBufferPointer { target in
-            for y in 0..<size {
-                let sy = min(side - 1, Int((Double(y) + 0.5) * ratio))
-                let py = flipped ? height - 1 - sy : sy
-                for x in 0..<size {
-                    let sx = min(side - 1, Int((Double(x) + 0.5) * ratio)) + x0
-                    let px = flipped ? width - 1 - sx : sx
-                    let offset = py * stride + px * 4
-                    let at = y * size + x
-                    target[at] = Float(pixels[offset])                      // blue
-                    target[size * size + at] = Float(pixels[offset + 1])   // green
-                    target[2 * size * size + at] = Float(pixels[offset + 2]) // red
-                }
-            }
+    /// Apple's people detector on one square of the picture (x0 from the left, upright); people as (x1, y1, x2, y2, score)
+    /// in upright picture pixels, y running down.
+    private func people(_ buffer: CVPixelBuffer, width: Int, height: Int, x0: Int, flipped: Bool) -> [(Double, Double, Double, Double, Double)] {
+        let W = Double(width), H = Double(height), side = Double(height)
+        let request = VNDetectHumanRectanglesRequest()
+        request.upperBodyOnly = false
+        let sx = flipped ? W - Double(x0) - side : Double(x0) // (where the square is in the picture as stored)
+        request.regionOfInterest = CGRect(x: sx / W, y: 0, width: side / W, height: 1)
+        guard (try? VNImageRequestHandler(cvPixelBuffer: buffer, options: [:]).perform([request])) != nil, let results = request.results else { return [] }
+        return results.map { r in
+            let b = r.boundingBox // (0 to 1 of the square, from the bottom left)
+            var x1 = sx + Double(b.minX) * side, x2 = sx + Double(b.maxX) * side
+            var y1 = (1 - Double(b.maxY)) * H, y2 = (1 - Double(b.minY)) * H
+            if flipped { (x1, x2) = (W - x2, W - x1); (y1, y2) = (H - y2, H - y1) }
+            return (x1, y1, x2, y2, Double(r.confidence))
         }
-        let data = input.withUnsafeBufferPointer { NSMutableData(bytes: $0.baseAddress, length: $0.count * MemoryLayout<Float>.size) }
-        guard let tensor = try? ORTValue(tensorData: data, elementType: ORTTensorElementDataType.float, shape: [1, 3, NSNumber(value: size), NSNumber(value: size)]),
-              let result = try? model.run(withInputs: [inputName: tensor], outputNames: [outputName], runOptions: nil),
-              let answer = result[outputName], let raw = try? answer.tensorData() else { return [] }
-        var found: [(Double, Double, Double, Double, Double)] = []
-        let fields = 85
-        do {
-            let values = UnsafeBufferPointer(start: raw.bytes.assumingMemoryBound(to: Float.self), count: raw.length / MemoryLayout<Float>.size)
-            let count = min(grid.count, values.count / fields)
-            for index in 0..<count {
-                let at = index * fields
-                let score = values[at + 4] * values[at + 5]   // "something is here" times "it is a person"
-                if score < 0.3 { continue }
-                let cell = grid[index]
-                let cx = Double((values[at] + cell.0) * cell.2) * ratio + Double(x0)
-                let cy = Double((values[at + 1] + cell.1) * cell.2) * ratio
-                let w = Double(exp(values[at + 2]) * cell.2) * ratio
-                let h = Double(exp(values[at + 3]) * cell.2) * ratio
-                found.append((cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, Double(score)))
-            }
-        }
-        return found
     }
 
     /// Is this person's shirt the team colour? Looks at the middle of the upper body.

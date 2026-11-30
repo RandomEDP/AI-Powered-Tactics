@@ -3,14 +3,14 @@ import Capacitor
 import CoreGraphics
 import CoreImage
 import Foundation
-import OnnxRuntimeBindings
 import UIKit
+import Vision
 
 /// Highlights made vertical (9:16) for Reels and TikTok, all on the phone (Ethan, November 2026: "a way to one exporting
 /// highlights in vertical phone mode all on device"). Nothing is uploaded or sent anywhere.
 ///
-/// 1. Look: a few times a second the phone looks at the picture. The player detector already in the app (YOLOX-S, the one
-///    player tracking uses) finds the players and, when it can see it clearly, the ball; and the picture is compared with
+/// 1. Look: a few times a second the phone looks at the picture. Apple's own people detector (Vision, built into iOS) finds
+///    the players; and the picture is compared with
 ///    the last look to see where things are moving. FollowPath works out where a tall frame should sit to keep the play in
 ///    it, smoothed into a steady pan, jumping only where one clip ends and the next begins.
 /// 2. Tall: every frame is cut to that tall window at full height (1080×1920, or 720×1280 from smaller footage). The clips
@@ -300,87 +300,20 @@ enum VerticalLook {
     }
 }
 
-/// The player detector (YOLOX-S, already in the app for player tracking) used to find the players and the ball in one
-/// picture. If it can't be loaded, nothing is found and the frame follows the movement alone.
+/// Finds the players in one picture with Apple's own people detector (Vision, built into iOS). It used to be YOLOX-S run
+/// with Microsoft's ONNX Runtime, which also spotted the ball, until Microsoft took ONNX Runtime's iPhone package down
+/// (November 2026) and no build could fetch it. Nothing is found if Vision can't look, and the frame follows the movement.
 final class Spotter {
-    private var session: ORTSession?
-    private var env: ORTEnv?
-    private var inputName = "images"
-    private var outputName = "output"
-    private var grid: [(Float, Float, Float)] = []
-    private var tried = false
-    static let size = 640
-
-    private func model() -> ORTSession? {
-        if tried { return session }
-        tried = true
-        guard let url = Bundle.module.url(forResource: "yolox_s", withExtension: "onnx") else { return nil }
-        do {
-            let env = try ORTEnv(loggingLevel: ORTLoggingLevel.warning)
-            let options = try ORTSessionOptions()
-            try options.setIntraOpNumThreads(4)
-            try? options.appendCoreMLExecutionProvider(with: ORTCoreMLExecutionProviderOptions())
-            let made = try ORTSession(env: env, modelPath: url.path, sessionOptions: options)
-            if let name = try made.inputNames().first { inputName = name }
-            if let name = try made.outputNames().first { outputName = name }
-            var cells: [(Float, Float, Float)] = []
-            for stride in [8, 16, 32] {
-                let n = Spotter.size / stride
-                for row in 0..<n { for column in 0..<n { cells.append((Float(column), Float(row), Float(stride))) } }
-            }
-            grid = cells
-            self.env = env
-            session = made
-        } catch { session = nil }
-        return session
-    }
-
-    /// Players and balls as (middle across, as a fraction of the width; how sure).
+    /// Players as (middle across, as a fraction of the width; how sure). No ball: Vision only finds people.
     func look(_ image: CGImage) -> (people: [(x: Double, score: Double)], balls: [(x: Double, score: Double)]) {
-        guard let model = model() else { return ([], []) }
-        let n = Spotter.size, w = image.width, h = image.height
-        guard w > 0, h > 0 else { return ([], []) }
-        let scale = Double(n) / Double(max(w, h))
-        // the picture at the top left of a grey square, as the detector was trained
-        var rgba = [UInt8](repeating: 114, count: n * n * 4)
-        let drawn: Bool = rgba.withUnsafeMutableBytes { raw in
-            guard let context = CGContext(data: raw.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
-                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
-            let dw = Double(w) * scale, dh = Double(h) * scale
-            context.draw(image, in: CGRect(x: 0, y: Double(n) - dh, width: dw, height: dh))
-            return true
+        let request = VNDetectHumanRectanglesRequest()
+        request.upperBodyOnly = false
+        guard (try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])) != nil, let found = request.results else { return ([], []) }
+        let boxes = found.map { r -> Box in
+            let b = r.boundingBox // (0 to 1, from the bottom left)
+            return Box(x1: Double(b.minX), y1: Double(1 - b.maxY), x2: Double(b.maxX), y2: Double(1 - b.minY), score: Double(r.confidence))
         }
-        guard drawn else { return ([], []) }
-        var input = [Float](repeating: 0, count: 3 * n * n)
-        for i in 0..<(n * n) { // blue, green, red planes
-            input[i] = Float(rgba[i * 4 + 2])
-            input[n * n + i] = Float(rgba[i * 4 + 1])
-            input[2 * n * n + i] = Float(rgba[i * 4])
-        }
-        let data = input.withUnsafeBufferPointer { NSMutableData(bytes: $0.baseAddress, length: $0.count * MemoryLayout<Float>.size) }
-        guard let tensor = try? ORTValue(tensorData: data, elementType: ORTTensorElementDataType.float, shape: [1, 3, NSNumber(value: n), NSNumber(value: n)]),
-              let result = try? model.run(withInputs: [inputName: tensor], outputNames: [outputName], runOptions: nil),
-              let answer = result[outputName], let raw = try? answer.tensorData() else { return ([], []) }
-        let fields = 85
-        let values = UnsafeBufferPointer(start: raw.bytes.assumingMemoryBound(to: Float.self), count: raw.length / MemoryLayout<Float>.size)
-        let count = min(grid.count, values.count / fields)
-        var people: [Box] = [], balls: [Box] = []
-        for index in 0..<count {
-            let at = index * fields
-            let seen = values[at + 4]
-            if seen < 0.2 { continue }
-            let person = Double(seen * values[at + 5]), ball = Double(seen * values[at + 5 + 32]) // (COCO's "sports ball")
-            if person < 0.3 && ball < 0.25 { continue }
-            let cell = grid[index]
-            let cx = Double((values[at] + cell.0) * cell.2) / scale, cy = Double((values[at + 1] + cell.1) * cell.2) / scale
-            let bw = Double(exp(values[at + 2]) * cell.2) / scale, bh = Double(exp(values[at + 3]) * cell.2) / scale
-            let box = Box(x1: cx - bw / 2, y1: cy - bh / 2, x2: cx + bw / 2, y2: cy + bh / 2, score: max(person, ball))
-            if person >= 0.3 { people.append(Box(x1: box.x1, y1: box.y1, x2: box.x2, y2: box.y2, score: person)) }
-            if ball >= 0.25 { balls.append(Box(x1: box.x1, y1: box.y1, x2: box.x2, y2: box.y2, score: ball)) }
-        }
-        let width = Double(w)
-        return (Box.keep(people).map { (x: ($0.x1 + $0.x2) / 2 / width, score: $0.score) },
-                Box.keep(balls).map { (x: ($0.x1 + $0.x2) / 2 / width, score: $0.score) })
+        return (Box.keep(boxes).map { (x: ($0.x1 + $0.x2) / 2, score: $0.score) }, [])
     }
 
     struct Box {

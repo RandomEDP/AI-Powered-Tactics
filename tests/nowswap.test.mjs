@@ -14,7 +14,7 @@ const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 const segAt = (m, h, t) => { let i = -1; m.segs.forEach((s, k) => { if (s.h === h && s.from <= t) i = k; }); return m.segs[i]; };
 const nameOf = async (p, id) => (await p.team()).players.find((x) => x.id === id).name;
 const row = async (p, name) => p.page.$$eval('#minsLive tbody tr', (rs, n) => { const r = rs.find((x) => x.querySelector('.who').textContent.replace(' (GK)', '') === n); return r ? [...r.querySelectorAll('td')].map((td) => td.textContent) : null; }, name);
-const start = async () => { const p = await w.phone({ native: true }); await p.localTeam(); await p.newGame(); return p; };
+const start = async () => { const p = await w.phone({ native: true }); await p.localTeam(); await p.newGame(); await p.click('#subView [data-sv="list"]'); return p; }; // (the old list of names with Change team, not the pitch: pitchsubs.test.mjs)
 const picked = async (p) => p.page.$$eval('#nowPick button[data-tp].sel', (b) => b.map((x) => +x.getAttribute('data-tp')).sort((a, b) => a - b));
 // Change team: G in goal (if given), `off` taken off and `on` put on, then Make the change
 const change = async (p, { off = [], on = [], gk } = {}) => {
@@ -155,7 +155,7 @@ const change = async (p, { off = [], on = [], gk } = {}) => {
   await A.click('#createBtn'); await A.signUp('gaffer@example.com');
   await A.page.fill('#tName', 'Sunday Strikers'); await A.page.fill('#tPlayers', 'Keeper\nAce\nBen\nCal\nDan\nEd\nFin\nGus'); await A.click('#tCreate'); await A.run(600);
   const code = await A.text('#codeBig');
-  await A.click('#v-code [data-go="home"]'); await A.newGame(); await A.run(1500);
+  await A.click('#v-code [data-go="home"]'); await A.newGame(); await A.run(1500); await A.click('#subView [data-sv="list"]');
   await A.click('#go'); await A.run(60000 + 20000);
   const B = await w.phone({ db: true, label: 'follower' });
   await B.page.fill('#joinCode', code.toLowerCase()); await B.click('#joinBtn'); await B.run(500); await B.click('#jFollow'); await B.run(800);
@@ -228,7 +228,7 @@ const change = async (p, { off = [], on = [], gk } = {}) => {
 {
   const p = await w.phone({ native: true }); await p.localTeam(Array.from({ length: 10 }, (_, i) => 'Player ' + (i + 1)));
   await p.click('#mNew'); await p.page.fill('#opp', 'Dog Squad'); await p.click('#gFmt [data-side="7"]');
-  await p.click('#startGame'); await p.click('#kick'); await p.click('#benchOk');
+  await p.click('#startGame'); await p.click('#kick'); await p.click('#benchOk'); await p.click('#subView [data-sv="list"]');
   const m = await p.match(); eq(m.pitch, 7, 'a 7-a-side game');
   await p.click('#teamBtn');
   eq([(await picked(p)).length, await p.page.$$eval('#nowPick button[data-tgkopen]', (b) => b.length)], [6, 1], 'six outfield players picked out, with the keeper on a button of their own');

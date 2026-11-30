@@ -400,6 +400,31 @@ html.bigtext .dkrow .dk:not(.dk-undo) svg { display: none; } /* (at the big text
 .pick.alt { color: var(--muted); }
 .picker.out .pick.best, .ed .pick.sel { background: var(--on); color: var(--on-ink); }
 .teambtn { display: block; width: 100%; margin: 14px 0 0; }
+/* ---- the line-up on a pitch, the bench along the bottom (Ethan, 30 November 2026): tap one, then who swaps with them */
+.nowhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.subview button { min-height: 36px; padding-inline: 14px; } .subview button.is { background: var(--on); color: var(--on-ink); }
+#nowSec.pv :is(#pitchTag, #pitchNow, #benchTag, #benchNow, #teamBtn) { display: none; }
+#pitchLive:empty { display: none; }
+.pvwrap { margin-top: 10px; border-radius: var(--r-card); overflow: hidden; background: var(--pitch-deep); color: var(--pitch-ink); }
+.pvwrap .pitchmap { aspect-ratio: 5 / 4; border-radius: 0; touch-action: manipulation; }
+.pvbench { padding: 10px 8px 12px; }
+.pvbench .pvbt { font-weight: 700; font-size: var(--t-foot); text-transform: uppercase; letter-spacing: .06em; opacity: .8; padding: 0 6px 8px; }
+.pvbench .pvbd { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 6px; }
+.pvbench .pvbd .note { color: var(--pitch-ink); opacity: .8; }
+.pvbench .dot { position: static; transform: none; min-width: 64px; }
+.pvbench .dot:active, .pvbench .dot:active:not(:disabled) { transform: none; }
+.dot.pvd { min-height: 44px; cursor: pointer; transition: opacity .15s; }
+.dot.pvd.ro { cursor: default; }
+.dot.pvd i { position: relative; width: 44px; height: 44px; transition: transform .15s; }
+.dot.pvd.sel i { box-shadow: 0 0 0 3px var(--gold); transform: scale(1.12); }
+.dot.pvd.dim { opacity: .45; }
+.dot.pvd.tgt i { box-shadow: 0 0 0 2px var(--pitch-ink), 0 0 0 4px var(--pitch-deep); }
+.dot.pvd span { padding: 1px 4px; border-radius: 6px; background: color-mix(in srgb, var(--pitch-deep) 55%, transparent); }
+.mb { position: absolute; top: -6px; right: -9px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; display: grid; place-items: center; font-size: var(--t-cap); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; border: 2px solid var(--pitch-deep); }
+.mb.mg { background: #1f9d55; color: #fff; } .mb.my { background: #f5c400; color: #2a2100; } .mb.mr { background: #d7372b; color: #fff; }
+@media (prefers-reduced-motion: reduce) { .dot.pvd i, .dot.pvd { transition: none; } .dot.pvd.sel i { transform: none; } }
+.pvkey { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--t-foot); }
+.mbk { font-weight: 700; padding: 2px 8px; border-radius: 999px; } .mbk.mg { background: #1f9d55; color: #fff; } .mbk.my { background: #f5c400; color: #2a2100; } .mbk.mr { background: #d7372b; color: #fff; }
 .teampick .tag { padding: 12px 0 6px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .teampick .tag.tgk { color: var(--ink); }
 .teampick .tcount { font-weight: 600; color: var(--muted); font-size: var(--t-foot); } .teampick .tcount.short { color: var(--danger); }
 .picker.out.teampick .pick.tp.sel { background: var(--on); color: var(--on-ink); }
@@ -1650,7 +1675,8 @@ html.wide #v-home > .hero { column-span: all; }
   </section>
 
   <section id="nowSec">
-    <h2 id="nowTitle">Right now</h2>
+    <div class="nowhead"><h2 id="nowTitle">Right now</h2><div class="seg subview" id="subView" role="group" aria-label="Show the line-up as" hidden><button type="button" data-sv="pitch">Pitch</button><button type="button" data-sv="list">List</button></div></div>
+    <div id="pitchLive"></div>
     <div class="swap-rows">
       <div class="tag on" id="pitchTag">Pitch</div><div class="chips" id="pitchNow"></div>
       <div class="tag off" id="benchTag">Bench</div><div class="chips" id="benchNow"></div>
@@ -8090,7 +8116,7 @@ html.wide #v-home > .hero { column-span: all; }
     if ($('go').disabled !== (m.phase === 'ft')) $('go').disabled = m.phase === 'ft';
     if ($('endHalf').hidden !== !live) $('endHalf').hidden = !live;
     if (!$('endHalf').classList.contains('armed')) putT($('endHalf'), m.phase === 'h2' || one ? 'Full time' : 'Half time');
-    renderMinsLive(); renderBins();
+    renderMinsLive(); renderPitchLive(); renderBins();
   }
   function renderGame() {
     var m = S.match; if (!m) return;
@@ -8332,8 +8358,8 @@ html.wide #v-home > .hero { column-span: all; }
     if (r.gk) out.push(nm(r.gk.on) + ' goes in goal instead of ' + nm(r.gk.off) + (m.phase === 'pre' ? ' from kick-off.' : m.phase === 'ht' ? ' for the second half.' : ' now.'));
     return out.join(' ');
   }
-  function teamApply() {
-    var m = S.match, k = np; if (!m || !k) return;
+  function teamApply(want) {
+    var m = S.match, k = want || np; if (!m || !k) return;
     var undo = { gid: m.gid, phase: m.phase, at: Date.now(), segs: JSON.stringify(m.segs), ok: m.ok, keeper: m.keeper, order: m.order.slice(), notice: m.notice, bins: JSON.stringify(m.bins || []) };
     var r = teamNow(m, k.gk, k.on.slice());
     np = null;
@@ -8350,7 +8376,7 @@ html.wide #v-home > .hero { column-span: all; }
     if (!b) return;
     if (b.getAttribute('data-back')) { np.mode = 'team'; renderNowPick(); return; }
     if (b.getAttribute('data-tgkopen')) { np.mode = 'gk'; renderNowPick(); return; }
-    if (b.id === 'teamDone') { teamApply(); return; }
+    if (b.id === 'teamDone') { teamApply(null); return; }
     var g = b.getAttribute('data-tgk');
     if (g !== null) { // the new keeper; the old one takes their place (on the pitch or the bench)
       var G = +g, K = np.gk, i = np.on.indexOf(G);
@@ -8366,6 +8392,72 @@ html.wide #v-home > .hero { column-span: all; }
     if (u.notice) m.notice = u.notice; else delete m.notice;
     swapUndo = null; lastBlock = curSeg(m); lastDue = subDue(m); lastSoon = subSoon(m);
     save(); renderGame();
+  });
+  // ---- the line-up on a pitch (Ethan, 30 November 2026: "show a similar field to the one that shows who's playing when
+  // voting, with a bench at the bottom ... you just click who's coming off/on and tap with the opposite", and a bubble on
+  // each player with the minutes they've played: green 5 or under, yellow to 10, red above). The default under Right now;
+  // List is the old names and the Change team sheet (SUBV, kept per phone in apt-subview). Tap one player, then someone on
+  // the other side of the line (pitch and bench), and teamApply makes that swap from now, exactly as Change team would.
+  // The keeper swaps with anyone: the new keeper goes in goal and the old one takes their place.
+  var SUBV = (function () { try { return localStorage.getItem('apt-subview') === 'list' ? 'list' : 'pitch'; } catch (e) { return 'pitch'; } })(), pvSel = null;
+  function pvShown(m) { var s = m && m.segs[curSeg(m)]; return !!s && !m.house && !m.solo && onPitch(m, curSeg(m)).length <= PITCH_DOTS; }
+  function minsTone(n) { return n <= 5 ? 'mg' : n <= 10 ? 'my' : 'mr'; } // (whole minutes played)
+  function pvPair(m, a, b) { // the line-up with a and b swapped, or null when they're on the same side of the line
+    var s = m.segs[curSeg(m)], gk = s.gk, on = s.on.slice();
+    if (a === b) return null;
+    if (gk != null && (a === gk || b === gk)) { var G = a === gk ? b : a, i = on.indexOf(G); if (i >= 0) on[i] = gk; return { gk: G, on: on }; }
+    var ia = on.indexOf(a), ib = on.indexOf(b);
+    if ((ia >= 0) === (ib >= 0)) return null;
+    if (ia >= 0) on[ia] = b; else on[ib] = a;
+    return { gk: gk, on: on };
+  }
+  function pvSpots(s) { // where each one stands: by position, forwards at the top (we attack up), the keeper at the bottom
+    var rows = { fwd: [], mix: [], def: [] }, Y = { fwd: 20, mix: 44, def: 66 }, out = {};
+    s.on.forEach(function (id) { var k = posOf(id); rows[k === 'fwd' || k === 'def' ? k : 'mix'].push(id); });
+    if (!rows.fwd.length && !rows.def.length && rows.mix.length > 3) { var h = Math.ceil(rows.mix.length / 2); rows.fwd = rows.mix.slice(0, h); rows.def = rows.mix.slice(h); rows.mix = []; } // (nobody has a position: two rows)
+    Object.keys(rows).forEach(function (k) { rows[k].forEach(function (id, i) { out[id] = [Math.round((i + 1) / (rows[k].length + 1) * 100), Y[k]]; }); });
+    if (s.gk != null) out[s.gk] = [50, 86];
+    return out;
+  }
+  function renderPitchLive() {
+    var m = S.match, el = $('pitchLive'), sv = $('subView'); if (!m) return;
+    var can = pvShown(m), on = can && SUBV === 'pitch';
+    if (sv.hidden !== !can) sv.hidden = !can;
+    [].forEach.call(sv.querySelectorAll('button'), function (b) { var is = b.getAttribute('data-sv') === SUBV; if (b.classList.contains('is') !== is) b.classList.toggle('is', is); if (b.getAttribute('aria-pressed') !== String(is)) b.setAttribute('aria-pressed', is); }); // (only what's different: this runs every second)
+    if ($('nowSec').classList.contains('pv') !== on) $('nowSec').classList.toggle('pv', on);
+    if (!on) { pvSel = null; putH(el, ''); return; }
+    var cb = curSeg(m), s = m.segs[cb], pm = playedMins(m), edit = teamOk(m), own = role === 'owner';
+    if (pvSel != null && (!edit || teamPeople(m).indexOf(pvSel) < 0)) pvSel = null;
+    var spots = pvSpots(s), when = m.phase === 'pre' ? 'from kick-off' : m.phase === 'ht' ? 'for the second half' : 'from now';
+    var dot = function (id, where, xy) {
+      var n = Math.floor(pm[id] || 0), cls = 'dot pvd' + (id === s.gk ? ' gk' : '') + (!edit ? ' ro' : '');
+      if (edit && pvSel != null) cls += id === pvSel ? ' sel' : pvPair(m, pvSel, id) ? ' tgt' : ' dim';
+      return '<button type="button" class="' + cls + '" data-pv="' + id + '"' + (xy ? ' style="left:' + xy[0] + '%;top:' + xy[1] + '%"' : '') + (edit ? ' aria-pressed="' + (id === pvSel) + '"' : ' tabindex="-1"') +
+        ' aria-label="' + esc(nm(id) + ', ' + where + ', ' + n + (n === 1 ? ' minute' : ' minutes') + ' played') + '"><i>' + esc(tag(id)) + '<b class="mb ' + minsTone(n) + '" aria-hidden="true">' + n + '</b></i><span aria-hidden="true">' + esc(nm(id)) + '</span></button>';
+    };
+    var html = '<div class="pvwrap"><div class="pitchmap"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width=".6" opacity=".28" vector-effect="non-scaling-stroke">' +
+      '<rect x="3" y="3" width="94" height="94" rx="2"/><line x1="3" y1="50" x2="97" y2="50"/><ellipse cx="50" cy="50" rx="12" ry="15"/><rect x="30" y="82" width="40" height="15"/><rect x="30" y="3" width="40" height="15"/></g></svg>' +
+      Object.keys(spots).map(function (id) { id = +id; return dot(id, id === s.gk ? 'in goal' : 'on the pitch', spots[id]); }).join('') + '</div>' +
+      '<div class="pvbench" role="group" aria-label="Bench"><div class="pvbt">Bench</div><div class="pvbd">' + (s.bench.map(function (id) { return dot(id, 'on the bench'); }).join('') || '<span class="note">Nobody on the bench</span>') + '</div></div></div>';
+    if (own && edit) {
+      var sel = pvSel, word = sel == null ? '' : sel === s.gk ? 'Now tap who goes in goal instead of ' + nm(sel) + '.' : s.on.indexOf(sel) >= 0 ? 'Now tap who comes on for ' + nm(sel) + '.' : 'Now tap who comes off for ' + nm(sel) + '.';
+      html += '<p class="note" id="pvSay">' + esc(sel == null ? 'Tap a player, then who swaps with them. The change is made ' + when + ' and the rest of the plan is worked out again to keep minutes even.' : word + ' Tap ' + nm(sel) + ' again to cancel.') + '</p>';
+    }
+    html += '<p class="note pvkey">Minutes played: <b class="mbk mg">5 or under</b> <b class="mbk my">6 to 10</b> <b class="mbk mr">over 10</b></p>';
+    putH(el, html);
+  }
+  $('subView').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sv]'); if (!b) return;
+    SUBV = b.getAttribute('data-sv') === 'list' ? 'list' : 'pitch'; try { localStorage.setItem('apt-subview', SUBV); } catch (err) {}
+    np = null; renderPitchLive(); renderNowPick();
+  });
+  $('pitchLive').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-pv]'), m = S.match; if (!b || !m || role !== 'owner' || !teamOk(m)) return;
+    var id = +b.getAttribute('data-pv');
+    if (pvSel == null || pvSel === id) { pvSel = pvSel === id ? null : id; renderPitchLive(); return; }
+    var k = pvPair(m, pvSel, id);
+    if (!k) { pvSel = id; renderPitchLive(); return; } // (same side of the line: that one's picked instead)
+    pvSel = null; teamApply(k);
   });
   function renderMinsLive() { // every player's minutes so far (ticking) and what they'll end on as the plan stands
     var m = S.match, el = $('minsLive'); if (!m) return;

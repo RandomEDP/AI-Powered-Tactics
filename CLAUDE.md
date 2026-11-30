@@ -143,7 +143,7 @@ The plugin classes in `plugins/reel-cutter/ios/Sources/ReelCutterPlugin/`:
 | `AppReviewPlugin` | Reviews on the App Store: `ask()` (Apple's own stars, `AppStore.requestReview`) and `write({id})` (opens Gaffer's page on Write a Review; with no id it looks the app up by bundle id in Apple's public lookup and keeps it) |
 | `VoiceOverPlugin` | Your own commentary over a reel: `permission`, `prepare`, `start`, `level`, `stop` → `{path, dur, spans}`, `discard`, `mix({path, voice, lead, spans, file, job})`, `settings`. Speech spans and the game sound's dips are `VoiceSpans.swift` (plain Foundation, `tests/voice/main.swift`) |
 | `ClipHandoffPlugin` | `take()` → `{url?}`: a friendly's personal link left by the App Clip (or by an App Clip link that opened the installed app, `SceneDelegate`) in the app group `group.Com.randomedp.aipoweredtactics`, key `gaffer.link`; given once |
-| `MatchVisionPlugin` | Experimental player tracking (YOLOX-S onnx plus Vision, reading shirt numbers) |
+| `MatchVisionPlugin` | Experimental player tracking (Apple's Vision finds the people and reads shirt numbers; it was YOLOX-S on Microsoft's ONNX Runtime until that package was taken down in November 2026) |
 | `LiveCamPlugin` | "Film with this iPhone": `start({url,title})`, `show()`, `stop()`, `state()`, event `state`. Streams the iPhone's camera over RTMPS to the camera link (HaishinKit 2.2.5, 720p ~2.5 Mbps, adaptive) and records 1080p HEVC to Photos at the same time (`CamRecorder`, its own AVAssetWriter, stamped with the start time). Native full-screen `CamScreen`, laid out for a phone on its side (the app stays portrait; the screen turns its contents by the accelerometer) |
 
 **Identifiers:**
@@ -236,6 +236,17 @@ The plugin classes in `plugins/reel-cutter/ios/Sources/ReelCutterPlugin/`:
   player's minutes played so far (`playedMins`: a change waiting for Subs done leaves the old line-up on) and by full
   time. Everyone sees the table; only the gaffer's phone has Change team. The watch gets the new line-up and changes
   through the usual push; it has no swap of its own. Test: `nowswap.test.mjs`.
+- **Subs on a pitch, the default** (Ethan, 30 November 2026: "show a similar field to the one that shows who's playing
+  when voting, with a bench at the bottom ... click who's coming off/on and tap with the opposite", with a bubble of minutes
+  played on each player): under Right now, `#pitchLive` (`renderPitchLive`, also from `renderClock` so it ticks) draws the
+  line-up on a pitch like the poll's (`pvSpots`: by position, we attack up, keeper at the bottom) with the bench as a band
+  along the bottom. Each player has a bubble top right (`.mb`, `minsTone`: whole minutes from `playedMins`, green 5 or
+  under, yellow 6 to 10, red over 10; Ethan only said red for 15 or over, so 11 to 14 being red is our reading). The gaffer
+  (or the runner) taps one (`pvSel`), then someone on the other side of the line; `pvPair` makes the line-up and
+  `teamApply(k)` makes it exactly as Change team does (from now, plan reworked, notice with Undo). The keeper swaps with
+  anyone. Not while a change waits for Subs done (`teamOk`). A **Pitch / List** switch (`#subView`, `SUBV`, `apt-subview`
+  per phone) brings back the old names with Change team; games among the squad and more than 11 on (`PITCH_DOTS`) keep
+  the list. Followers see the pitch and bubbles with nothing to tap. Test: `pitchsubs.test.mjs` (`nowswap` uses List).
 - **The sin bin** (Ethan, 10 November 2026: "a button for someone getting sin binned on our team. It's a 5 min sin bin where
   we only have 3 players"): Sin bin under Right now, beside Player injured or leaving (`#binBtn`, sheet `#binPick`, `binApply`) or on the watch (below the buttons
   page's grid, `SinBinList`, press `bin` with `p`) picks an outfield player on the pitch. `sinBin` takes them out of `on`
@@ -476,8 +487,8 @@ The plugin classes in `plugins/reel-cutter/ios/Sources/ReelCutterPlugin/`:
   `.shapeseg`, `data-shape`, `SHAPE` in `apt-shape`), and with Vertical **Follow the play** or keep the frame on the left,
   middle or right (`.aimsel`, `data-aim`, `AIM` in `apt-aim`). Vertical hands the finished video to the plugin's
   `verticalVideo({url | path, spans, outro, outroAt, aim, file, job})` (`vertMake`, cached in `TALL`; progress through `VT`,
-  `vtWord`): `VerticalVideo.swift` looks a few times a second (`VerticalLook.samples`: the YOLOX player detector already in
-  the app finds the players and, at 0.45 or surer, the ball, `Spotter`; and the change since the last look, in 32 strips),
+  `vtWord`): `VerticalVideo.swift` looks a few times a second (`VerticalLook.samples`: Apple's own people detector (Vision, built into
+  iOS) finds the players (it no longer spots the ball, so `balls` is empty), `Spotter`; and the change since the last look, in 32 strips),
   `FollowPath.swift` (plain Foundation, `tests/follow/main.swift`) picks where the tall window sits (most play inside it,
   movement and the ball counting for more around each moment, a stray look ignored, smoothed both ways, never faster than
   0.45 widths a second, jumping at each clip's start), every frame is cut to it at full height (1080×1920, 720×1280 from
