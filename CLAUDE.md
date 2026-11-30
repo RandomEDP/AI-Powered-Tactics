@@ -143,7 +143,7 @@ The plugin classes in `plugins/reel-cutter/ios/Sources/ReelCutterPlugin/`:
 | `AppReviewPlugin` | Reviews on the App Store: `ask()` (Apple's own stars, `AppStore.requestReview`) and `write({id})` (opens Gaffer's page on Write a Review; with no id it looks the app up by bundle id in Apple's public lookup and keeps it) |
 | `VoiceOverPlugin` | Your own commentary over a reel: `permission`, `prepare`, `start`, `level`, `stop` → `{path, dur, spans}`, `discard`, `mix({path, voice, lead, spans, file, job})`, `settings`. Speech spans and the game sound's dips are `VoiceSpans.swift` (plain Foundation, `tests/voice/main.swift`) |
 | `ClipHandoffPlugin` | `take()` → `{url?}`: a friendly's personal link left by the App Clip (or by an App Clip link that opened the installed app, `SceneDelegate`) in the app group `group.Com.randomedp.aipoweredtactics`, key `gaffer.link`; given once |
-| `MatchVisionPlugin` | Experimental player tracking (YOLOX-S onnx plus Vision, reading shirt numbers) |
+| `MatchVisionPlugin` | Experimental player tracking (Apple's Vision finds the people and reads shirt numbers; it was YOLOX-S on Microsoft's ONNX Runtime until that package was taken down in November 2026) |
 | `LiveCamPlugin` | "Film with this iPhone": `start({url,title})`, `show()`, `stop()`, `state()`, event `state`. Streams the iPhone's camera over RTMPS to the camera link (HaishinKit 2.2.5, 720p ~2.5 Mbps, adaptive) and records 1080p HEVC to Photos at the same time (`CamRecorder`, its own AVAssetWriter, stamped with the start time). Native full-screen `CamScreen`, laid out for a phone on its side (the app stays portrait; the screen turns its contents by the accelerometer) |
 
 **Identifiers:**
@@ -487,8 +487,8 @@ The plugin classes in `plugins/reel-cutter/ios/Sources/ReelCutterPlugin/`:
   `.shapeseg`, `data-shape`, `SHAPE` in `apt-shape`), and with Vertical **Follow the play** or keep the frame on the left,
   middle or right (`.aimsel`, `data-aim`, `AIM` in `apt-aim`). Vertical hands the finished video to the plugin's
   `verticalVideo({url | path, spans, outro, outroAt, aim, file, job})` (`vertMake`, cached in `TALL`; progress through `VT`,
-  `vtWord`): `VerticalVideo.swift` looks a few times a second (`VerticalLook.samples`: the YOLOX player detector already in
-  the app finds the players and, at 0.45 or surer, the ball, `Spotter`; and the change since the last look, in 32 strips),
+  `vtWord`): `VerticalVideo.swift` looks a few times a second (`VerticalLook.samples`: Apple's own people detector (Vision, built into
+  iOS) finds the players (it no longer spots the ball, so `balls` is empty), `Spotter`; and the change since the last look, in 32 strips),
   `FollowPath.swift` (plain Foundation, `tests/follow/main.swift`) picks where the tall window sits (most play inside it,
   movement and the ball counting for more around each moment, a stray look ignored, smoothed both ways, never faster than
   0.45 widths a second, jumping at each clip's start), every frame is cut to it at full height (1080×1920, 720×1280 from
