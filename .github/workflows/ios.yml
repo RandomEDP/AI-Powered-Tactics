@@ -56,6 +56,18 @@ jobs:
       - name: Swift, for the watch logic
         run: swiftc --version || { echo "::error::No Swift compiler on this runner"; exit 1; }
 
+      # Every code library the iPhone build fetches (Swift packages) can still be downloaded, checked from a cheap machine
+      # so a library that's moved or gone shows up here by name rather than only as a failed Mac build (November 2026:
+      # Microsoft's ONNX Runtime package stopped cloning).
+      - name: The iPhone's code libraries can be downloaded
+        if: ${{ matrix.shard == 1 }}
+        run: |
+          bad=0
+          for u in $(grep -rhoE '\.package\(url: *"[^"]+"' plugins ios --include=Package.swift | sed -E 's/.*"(.*)"/\1/' | sort -u); do
+            if GIT_TERMINAL_PROMPT=0 git ls-remote --heads "$u" >/dev/null 2>&1; then echo "ok   $u"; else echo "::error::Can't download $u (moved, private or gone)"; bad=1; fi
+          done
+          exit $bad
+
       # The suites that check as they go decide whether a build goes ahead. The older walk-throughs run in real time and
       # can print something a second out, so here they are reported as warnings rather than stopping a build.
       - name: Run every test
