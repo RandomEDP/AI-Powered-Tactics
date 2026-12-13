@@ -1052,6 +1052,12 @@ html.wide :is(#fdBody, #hlList, #gamesTrack) { display: grid; grid-template-colu
 html.wide #fdBody { row-gap: 0; }
 html.wide #hlList { row-gap: 24px; } html.wide #gamesTrack { row-gap: 14px; }
 html.wide #fdBody > :not(.post, .feedcard), html.wide #hlList > :not(.hcard), html.wide #gamesTrack > :not(.fxc) { grid-column: 1 / -1; }
+/* only one game lined up (Ethan, on his iPad, December 2026): its card takes the whole width rather than leaving the right half
+   empty, with the answers on the left and the line-up on the right */
+html.wide #gamesTrack > .fxc:only-of-type { grid-column: 1 / -1; display: block; columns: 2; column-gap: var(--gut); }
+html.wide #gamesTrack > .fxc:only-of-type > * { break-inside: avoid; margin: 0 0 12px; }
+html.wide #gamesTrack > .fxc:only-of-type > .actions:last-child { margin-bottom: 0; }
+html.wide #gamesTrack > .fxc:only-of-type > .pitchmap { break-before: column; max-width: 460px; margin-top: 0; }
 /* the Team page's cards are all sizes, so they flow down one column and on down the next, like a newspaper, under the header */
 /* Lining up the video on a big screen (Ethan, on his Duo: "the biggest possible view window"): the video as wide as the screen
    allows, as tall as fits with Marking above it and It happens here under it, and the moments listed under that. */
