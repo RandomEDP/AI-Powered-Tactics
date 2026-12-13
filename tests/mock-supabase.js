@@ -31,8 +31,9 @@
   const ok = (data) => Promise.resolve({ data, error: null });
   const fixtureFill = (d, f) => { // (0051) free outfield spots go to the waitlist, first come first served; each moves to the end of who's in
     if ((f.status || 'open') !== 'open') return;
-    let free = f.max_outfield - d.fixture_votes.filter((v) => v.fixture_id === f.id && v.choice === 'in').length;
-    d.fixture_votes.filter((v) => v.fixture_id === f.id && v.choice === 'wait').forEach((w) => {
+    const live = (v) => d.players.some((p) => p.team_id === f.team_id && p.pid === v.pid); // (0055) a removed player's answer doesn't count
+    let free = f.max_outfield - d.fixture_votes.filter((v) => v.fixture_id === f.id && v.choice === 'in' && live(v)).length;
+    d.fixture_votes.filter((v) => v.fixture_id === f.id && v.choice === 'wait' && live(v)).forEach((w) => {
       if (free-- <= 0) return;
       d.fixture_votes = d.fixture_votes.filter((v) => v !== w).concat([Object.assign({}, w, { choice: 'in', moved: true })]);
     });
@@ -491,10 +492,11 @@
       if (!p) return ok('not_player');
       if (!['gk', 'in', 'no', 'wait'].includes(a.p_choice)) return ok('invalid');
       const others = d.fixture_votes.filter((v) => v.fixture_id === f.id && v.pid !== p.pid);
+      const counted = others.filter((v) => d.players.some((x) => x.team_id === f.team_id && x.pid === v.pid)); // (0055) only answers from players still in the squad
       const mine = d.fixture_votes.find((v) => v.fixture_id === f.id && v.pid === p.pid), was = mine && mine.choice;
-      if (a.p_choice === 'gk' && others.some((v) => v.choice === 'gk')) return ok('gk_taken');
+      if (a.p_choice === 'gk' && counted.some((v) => v.choice === 'gk')) return ok('gk_taken');
       let choice = a.p_choice; // as 0051: a free spot goes to whoever is already waiting first
-      if ((choice === 'in' || choice === 'wait') && others.filter((v) => v.choice === 'in').length < f.max_outfield && (was === 'in' || was === 'wait' || !others.some((v) => v.choice === 'wait'))) choice = 'in';
+      if ((choice === 'in' || choice === 'wait') && counted.filter((v) => v.choice === 'in').length < f.max_outfield && (was === 'in' || was === 'wait' || !counted.some((v) => v.choice === 'wait'))) choice = 'in';
       else if (choice === 'in') return ok('full');
       else if (choice === 'wait' && was === 'in') return ok('ok');
       if (was !== choice) d.fixture_votes = others.concat([{ fixture_id: f.id, pid: p.pid, choice }]);
@@ -569,7 +571,9 @@
       const d = load(); window.__mockCalls.push(op + ':' + table);
       const rows = d[table], allowed = (r) => isOrg(d, teamOf(d, table, r)) || runs(d, table, r);
       if (op === 'select') return ok(rows.filter((r) => allowed(r) && filters.every((f) => f(r))));
-      if (op === 'delete') { d[table] = rows.filter((r) => !(allowed(r) && filters.every((f) => f(r)))); store(d); return ok(null); }
+      if (op === 'delete') { const gone = rows.filter((r) => allowed(r) && filters.every((f) => f(r))); d[table] = rows.filter((r) => !gone.includes(r));
+        if (table === 'players') d.fixtures.filter((f) => gone.some((r) => r.team_id === f.team_id)).forEach((f) => fixtureFill(d, f)); // (0055) a removed player's spot fills from the waitlist
+        store(d); return ok(null); }
       if (op === 'update') { rows.forEach((r) => { if (allowed(r) && filters.every((f) => f(r))) { const more = table === 'fixtures' && body.max_outfield > r.max_outfield; Object.assign(r, body); if (more) fixtureFill(d, r); } }); store(d); return ok(null); }
       const list = Array.isArray(body) ? body : [body];
       for (const r of list) {
